@@ -5,8 +5,9 @@ from __future__ import annotations
 import base64
 import logging
 import urllib.parse
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import aiohttp
 from cryptography.hazmat.primitives import serialization
@@ -14,6 +15,7 @@ from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 
 _LOGGER = logging.getLogger(__name__)
+APS_TZ = ZoneInfo("America/Phoenix")
 
 # RSA-2048 public key from aps-apscom.js (used by JSEncrypt for login)
 APS_PUBLIC_KEY = """-----BEGIN PUBLIC KEY-----
@@ -119,13 +121,13 @@ class APSUsageData:
             return self.period_kwh(len(self.series))
         cycle_start_str = self.bill_cycle_dates[0].get("billCycleDate", "")
         try:
-            cycle_start = datetime.strptime(cycle_start_str, "%Y-%m-%d")
+            cycle_start = date.fromisoformat(cycle_start_str)
         except ValueError:
             return self.period_kwh(len(self.series))
         total = 0.0
         for item in self.series:
             try:
-                item_date = datetime.strptime(item["date"], "%Y-%m-%d")
+                item_date = date.fromisoformat(item["date"])
                 if item_date >= cycle_start:
                     val = item.get("totalUsage") or item.get("totalDailyUsage") or 0
                     total += float(val)
@@ -315,7 +317,7 @@ class APSUsageAPI:
             token = token[7:]
 
         self._b2c_access_token = token
-        self._token_expiry = datetime.now() + timedelta(minutes=55)
+        self._token_expiry = datetime.now(UTC) + timedelta(minutes=55)
         self._account_id = profile.get("AccountID")
         self._email = profile.get("emailAddress", "")
 
@@ -377,7 +379,7 @@ class APSUsageAPI:
         if self._b2c_access_token is None:
             await self.authenticate()
             return
-        if self._token_expiry and datetime.now() >= self._token_expiry:
+        if self._token_expiry and datetime.now(UTC) >= self._token_expiry:
             _LOGGER.debug("APS: Token expired, refreshing.")
             try:
                 await self._fetch_user_details()
@@ -409,7 +411,8 @@ class APSUsageAPI:
                 "Cannot fetch usage data without a valid SA/SP."
             )
 
-        end_dt = datetime.now()
+        # APS reports usage in Arizona local time (no DST).
+        end_dt = datetime.now(APS_TZ)
         start_dt = end_dt - timedelta(days=days)
 
         params = {
