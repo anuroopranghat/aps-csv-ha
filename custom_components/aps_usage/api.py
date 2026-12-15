@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 import logging
 import urllib.parse
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -317,7 +317,7 @@ class APSUsageAPI:
             token = token[7:]
 
         self._b2c_access_token = token
-        self._token_expiry = datetime.now(UTC) + timedelta(minutes=55)
+        self._token_expiry = datetime.now(timezone.utc) + timedelta(minutes=55)
         self._account_id = profile.get("AccountID")
         self._email = profile.get("emailAddress", "")
 
@@ -379,7 +379,7 @@ class APSUsageAPI:
         if self._b2c_access_token is None:
             await self.authenticate()
             return
-        if self._token_expiry and datetime.now(UTC) >= self._token_expiry:
+        if self._token_expiry and datetime.now(timezone.utc) >= self._token_expiry:
             _LOGGER.debug("APS: Token expired, refreshing.")
             try:
                 await self._fetch_user_details()
