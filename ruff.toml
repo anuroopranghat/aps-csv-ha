@@ -1,0 +1,2 @@
+# Matches the minimum Home Assistant in hacs.json (2023.1 runs on Python 3.10).
+target-version = "py310"

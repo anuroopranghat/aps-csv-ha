@@ -2,13 +2,13 @@
   "domain": "aps_usage",
   "name": "APS Usage",
   "codeowners": [
-    "@Conexo-Casa"
+    "@anuroopranghat"
   ],
   "config_flow": true,
   "dependencies": [],
-  "documentation": "https://github.com/Conexo-Casa/aps-csv-ha",
+  "documentation": "https://github.com/anuroopranghat/aps-csv-ha",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/Conexo-Casa/aps-csv-ha/issues",
+  "issue_tracker": "https://github.com/anuroopranghat/aps-csv-ha/issues",
   "requirements": [],
   "version": "0.2.0"
 }

@@ -1,8 +1,10 @@
 # APS Usage — Home Assistant Integration
 
-[![GitHub Release](https://img.shields.io/github/release/conexocasa/aps-csv-ha.svg)](https://github.com/Conexo-Casa/aps-csv-ha/releases)
-[![Home Assistant Marketplace](https://img.shields.io/badge/HA%20Marketplace-custom%20repository-41BDF5.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Conexo-Casa&repository=aps-csv-ha&category=integration)
+[![GitHub Release](https://img.shields.io/github/release/anuroopranghat/aps-csv-ha.svg)](https://github.com/anuroopranghat/aps-csv-ha/releases)
+[![Home Assistant Marketplace](https://img.shields.io/badge/HA%20Marketplace-custom%20repository-41BDF5.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=anuroopranghat&repository=aps-csv-ha&category=integration)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+> **Fork:** this is a fork of [Conexo-Casa/aps-csv-ha](https://github.com/Conexo-Casa/aps-csv-ha). Install and report issues here; changes worth sharing can be offered upstream as pull requests.
 
 A custom Home Assistant integration for **Arizona Public Service (APS)** customers that provides real-time energy usage and billing sensors — no APS mobile app or CSV download required.
 
@@ -37,12 +39,12 @@ All sensors update **every hour**. Energy sensors (kWh) are compatible with the 
 
 ### Marketplace (Home Assistant 2026.11 and newer)
 
-[![Open your Home Assistant instance and show this repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Conexo-Casa&repository=aps-csv-ha&category=integration)
+[![Open your Home Assistant instance and show this repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=anuroopranghat&repository=aps-csv-ha&category=integration)
 
 Or by hand:
 
 1. Go to **Settings → Marketplace**.
-2. Select **Add from link** (top right) and enter `Conexo-Casa/aps-csv-ha`.
+2. Select **Add from link** (top right) and enter `anuroopranghat/aps-csv-ha`.
    The first time, Home Assistant asks you to connect GitHub. That is a one-time,
    read-only sign-in on github.com.
 3. Open **APS Usage** and select **Install**. The setup screen opens right away; a first
@@ -54,7 +56,7 @@ repair that offers to restart.
 ### HACS (Home Assistant 2026.10 and older)
 
 1. HACS → **Integrations** → **⋮** → **Custom repositories**.
-2. Add `https://github.com/Conexo-Casa/aps-csv-ha`, category **Integration**.
+2. Add `https://github.com/anuroopranghat/aps-csv-ha`, category **Integration**.
 3. Download **APS Usage**, then restart Home Assistant.
 
 An existing HACS install moves to the Marketplace by itself when you upgrade to 2026.11.
@@ -62,7 +64,7 @@ An existing HACS install moves to the Marketplace by itself when you upgrade to 
 
 ### Manual installation
 
-1. Download the latest release from the [Releases page](https://github.com/Conexo-Casa/aps-csv-ha/releases) or clone this repository.
+1. Download the latest release from the [Releases page](https://github.com/anuroopranghat/aps-csv-ha/releases) or clone this repository.
 2. Copy the `custom_components/aps_usage/` folder into your Home Assistant config directory:
    ```
    config/
@@ -82,7 +84,7 @@ An existing HACS install moves to the Marketplace by itself when you upgrade to 
 > ```bash
 > mkdir -p /config/custom_components/aps_usage
 > for f in __init__.py api.py config_flow.py const.py manifest.json sensor.py; do
->   curl -sL "https://raw.githubusercontent.com/Conexo-Casa/aps-csv-ha/main/custom_components/aps_usage/$f" \
+>   curl -sL "https://raw.githubusercontent.com/anuroopranghat/aps-csv-ha/main/custom_components/aps_usage/$f" \
 >     -o "/config/custom_components/aps_usage/$f"
 > done
 > ```

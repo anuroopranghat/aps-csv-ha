@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -233,7 +233,7 @@ class APSDueDateSensor(_APSBase):
             return None
         for fmt in ("%m-%d-%Y", "%Y-%m-%d", "%m/%d/%Y", "%m-%d-%y"):
             try:
-                return datetime.strptime(val, fmt).date()
+                return datetime.strptime(val, fmt).replace(tzinfo=timezone.utc).date()
             except ValueError:
                 continue
         return None
