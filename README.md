@@ -34,6 +34,7 @@ The integration also imports APS's **hourly** meter readings straight into Home 
 | APS Energy Consumption | `aps_usage:<account>_consumption` | All usage |
 | APS On-Peak Consumption | `aps_usage:<account>_on_peak` | Usage billed at the on-peak rate |
 | APS Off-Peak Consumption | `aps_usage:<account>_off_peak` | Usage billed at the off-peak rate |
+| APS Super Off-Peak Consumption | `aps_usage:<account>_super_off_peak` | Usage billed at the super off-peak rate (plans with one, such as Saver Choice Plus: 10 AM–3 PM on winter weekdays) |
 
 Statistics are not entities: they don't appear in **Developer Tools → States**, only in the Energy Dashboard pickers and **Developer Tools → Statistics**.
 
@@ -125,7 +126,7 @@ Use the [hourly statistics](#hourly-statistics-energy-dashboard), not the sensor
 1. Go to **Settings → Dashboards → Energy**.
 2. Under **Electricity grid → Grid consumption**, click **Add consumption**.
 3. Pick one of these setups, **not both** (that would count your usage twice):
-   - **Time-of-use costs:** add **APS On-Peak Consumption** with your plan's on-peak price per kWh, then add **APS Off-Peak Consumption** with its off-peak price. Choose **Use a static price** for each.
+   - **Time-of-use costs:** add **APS On-Peak Consumption** with your plan's on-peak price per kWh, then add **APS Off-Peak Consumption** with its off-peak price, and, if your plan has a super off-peak period, **APS Super Off-Peak Consumption** with that price. Choose **Use a static price** for each. Leaving out the super off-peak statistic on such a plan drops that usage from the dashboard.
    - **Usage only:** add **APS Energy Consumption**.
 
 The costs this gives cover the per-kWh energy charges only. Fixed monthly charges, taxes, fees and any demand charge on your plan are not included, so the dashboard total will be lower than your bill.

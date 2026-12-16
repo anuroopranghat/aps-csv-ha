@@ -6,14 +6,18 @@ module imports each finished day's hourly readings into the recorder as external
 statistics, stamped with the hour the energy was actually used (the same approach as
 Home Assistant's Opower integration).
 
-Three statistics are kept per APS account, all in kWh:
+Four statistics are kept per APS account, all in kWh:
 
-  aps_usage:<account>_consumption    every hour's total usage
-  aps_usage:<account>_on_peak        usage APS bills at the on-peak rate
-  aps_usage:<account>_off_peak       usage APS bills at the off-peak rate
+  aps_usage:<account>_consumption     every hour's total usage
+  aps_usage:<account>_on_peak         usage APS bills at the on-peak rate
+  aps_usage:<account>_off_peak        usage APS bills at the off-peak rate
+  aps_usage:<account>_super_off_peak  usage APS bills at the super off-peak rate
+                                      (plans such as Saver Choice Plus, 10 AM-3 PM
+                                      on winter weekdays)
 
-In the Energy dashboard, add either the total, or the on-peak and off-peak pair
-(each with its own price): never both, or usage is counted twice.
+In the Energy dashboard, add either the total, or the time-of-use statistics (each
+with its own price): never both, or usage is counted twice. On a plan without a
+super off-peak period that statistic stays empty and can be left out.
 
 Only complete days are imported. A day is complete once it has a reading for every
 hour; a day that stays incomplete is imported as it is once newer days are complete,
@@ -78,6 +82,7 @@ STREAMS: tuple[_Stream, ...] = (
     _Stream("consumption", "APS Energy Consumption", ("totalUsage", "usage")),
     _Stream("on_peak", "APS On-Peak Consumption", ("onPeakUsage",)),
     _Stream("off_peak", "APS Off-Peak Consumption", ("offPeakUsage",)),
+    _Stream("super_off_peak", "APS Super Off-Peak Consumption", ("superOffPeakUsage",)),
 )
 
 
@@ -263,6 +268,17 @@ class APSStatistics:
                 self._log_sample(day, response)
             buckets = hourly_buckets(response)
             hours = {hour for per_hour in buckets.values() for hour in per_hour}
+            if not hours:
+                series = _get(response, "series")
+                _LOGGER.debug(
+                    "APS: no hourly readings for %s: returnCode %s, returnMessage %s, "
+                    "%d series items, first item %s",
+                    day,
+                    _get(response, "returnCode"),
+                    _get(response, "returnMessage"),
+                    len(series) if isinstance(series, list) else 0,
+                    series[0] if isinstance(series, list) and series else None,
+                )
             if len(hours) < 24 and (newest - day).days < STATS_INCOMPLETE_GRACE_DAYS:
                 _LOGGER.debug(
                     "APS: %s has %d of 24 hours so far; importing it later",

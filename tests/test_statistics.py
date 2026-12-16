@@ -98,9 +98,7 @@ def test_buckets_labelled_by_interval_start():
 
 
 def test_quarter_hour_readings_sum_into_hours():
-    series = [
-        {"readTime": _label((i + 1) * 15), "totalUsage": 0.25} for i in range(96)
-    ]
+    series = [{"readTime": _label((i + 1) * 15), "totalUsage": 0.25} for i in range(96)]
     buckets = hourly_buckets({"periodicity": 15, "series": series})
     assert buckets["consumption"] == {hour: 1.0 for hour in range(24)}
 
@@ -109,6 +107,44 @@ def test_24_hour_labels_and_field_case():
     series = [{"ReadTime": f"{h:02d}:00", "TOTALUSAGE": "2"} for h in range(24)]
     buckets = hourly_buckets({"series": series})
     assert buckets["consumption"] == {hour: 2.0 for hour in range(24)}
+
+
+def test_real_aps_response_with_super_off_peak():
+    """A response shaped like APS's for a Saver Choice Plus (RTOUE47) weekday.
+
+    Labels mark the start of each hour, values are strings, a period's field is
+    blank outside it, and 10 AM-3 PM is billed as super off-peak.
+    """
+    series = []
+    for hour in range(24):
+        period = (
+            "onPeakUsage"
+            if 16 <= hour < 19
+            else "superOffPeakUsage"
+            if 10 <= hour < 15
+            else "offPeakUsage"
+        )
+        item = {
+            "readTime": _label(hour * 60),
+            "hasMissingData": "false",
+            "effRateSchedule": "RTOUE47",
+            "totalUsage": "1.25",
+            "onPeakUsage": "",
+            "offPeakUsage": "",
+            "superOffPeakUsage": "",
+        }
+        item[period] = "1.25"
+        series.append(item)
+    buckets = hourly_buckets({"periodicity": "60", "series": series})
+
+    assert sorted(buckets["consumption"]) == list(range(24))
+    assert sorted(buckets["on_peak"]) == [16, 17, 18]
+    assert sorted(buckets["super_off_peak"]) == [10, 11, 12, 13, 14]
+    assert sorted(buckets["off_peak"]) == [*range(10), 15, 19, 20, 21, 22, 23]
+    periods = ("on_peak", "off_peak", "super_off_peak")
+    assert sum(sum(buckets[key].values()) for key in periods) == pytest.approx(
+        sum(buckets["consumption"].values())
+    )
 
 
 async def test_backfill_then_continue(recorder_mock, hass: HomeAssistant):
