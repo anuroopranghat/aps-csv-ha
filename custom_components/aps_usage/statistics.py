@@ -12,8 +12,11 @@ Four statistics are kept per APS account, all in kWh:
   aps_usage:<account>_on_peak         usage APS bills at the on-peak rate
   aps_usage:<account>_off_peak        usage APS bills at the off-peak rate
   aps_usage:<account>_super_off_peak  usage APS bills at the super off-peak rate
-                                      (plans such as Saver Choice Plus, 10 AM-3 PM
+                                      (plans such as Time-of-Use 4pm-7pm, 10 AM-3 PM
                                       on winter weekdays)
+
+A fifth statistic, aps_usage:<account>_cost, prices the time-of-use statistics at
+the configured rates (see cost.py).
 
 In the Energy dashboard, add either the total, or the time-of-use statistics (each
 with its own price): never both, or usage is counted twice. On a plan without a
@@ -29,6 +32,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -50,6 +54,7 @@ from .const import (
     STATS_INCOMPLETE_GRACE_DAYS,
     STATS_REQUEST_DELAY_SECONDS,
 )
+from .cost import COST_KEY, PERIOD_KEYS, async_clear_cost, async_update_cost
 
 try:  # Home Assistant 2025.4+ replaces has_mean with mean_type.
     from homeassistant.components.recorder.models import StatisticMeanType
@@ -209,9 +214,15 @@ def _metadata(statistic_id: str, name: str) -> StatisticMetaData:
 class APSStatistics:
     """Imports APS hourly usage into Home Assistant's long-term statistics."""
 
-    def __init__(self, hass: HomeAssistant, api: APSUsageAPI) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        api: APSUsageAPI,
+        rates: Callable[[], Mapping[str, float]] | None = None,
+    ) -> None:
         self.hass = hass
         self.api = api
+        self._rates = rates
         self._lock = asyncio.Lock()
         self._logged_sample = False
 
@@ -228,6 +239,48 @@ class APSStatistics:
                 await self._update(usage)
             except Exception:  # never let the import break the sensors
                 _LOGGER.exception("APS: Hourly statistics import failed")
+            if self._rates is not None and usage.account_id:
+                try:
+                    await async_update_cost(
+                        self.hass,
+                        self._cost_ids(usage.account_id),
+                        self._rates(),
+                    )
+                except Exception:
+                    _LOGGER.exception("APS: Hourly cost statistics failed")
+            if not self._logged_sample and _LOGGER.isEnabledFor(logging.DEBUG):
+                await self._log_newest_day(usage)
+
+    def _cost_ids(self, account_id: str) -> dict[str, str]:
+        return {
+            key: self.statistic_id(account_id, key) for key in (COST_KEY, *PERIOD_KEYS)
+        }
+
+    async def async_reprice(self, account_id: str) -> None:
+        """Clear the cost statistic and price all imported usage again."""
+        if self._rates is None or not account_id:
+            return
+        async with self._lock:
+            ids = self._cost_ids(account_id)
+            await async_clear_cost(self.hass, ids[COST_KEY])
+            await async_update_cost(self.hass, ids, self._rates())
+
+    async def _log_newest_day(self, usage: APSUsageData) -> None:
+        """With debug logging on, log the fields APS sends for the newest day.
+
+        This shows whether APS sends dollar amounts alongside the kWh, so it runs
+        once per start even when no day is waiting to import.
+        """
+        today = datetime.now(APS_TZ).date()
+        published = [day for day in _published_days(usage) if day < today]
+        if not published:
+            return
+        try:
+            response = await self.api.get_hourly_usage(published[-1])
+        except Exception as err:  # noqa: BLE001 - only a diagnostic
+            _LOGGER.debug("APS: could not fetch a sample hourly response: %s", err)
+            return
+        self._log_sample(published[-1], response)
 
     async def _update(self, usage: APSUsageData) -> None:
         account_id = usage.account_id
@@ -335,16 +388,25 @@ class APSStatistics:
         return result
 
     def _log_sample(self, day: date, response: dict) -> None:
-        """Log the shape of one hourly response, to help add cost data later."""
+        """Log the shape of one hourly response, to see every field APS sends."""
         self._logged_sample = True
         series = _get(response, "series") or []
-        first = series[0] if isinstance(series, list) and series else {}
+        if not isinstance(series, list):
+            series = []
+        # A reading with usage shows the most filled-in fields.
+        sample = next(
+            (
+                item
+                for item in series
+                if isinstance(item, dict) and _number(_get(item, "totalUsage"))
+            ),
+            series[0] if series else {},
+        )
         _LOGGER.debug(
-            "APS: hourly response for %s: top-level keys %s, %d readings, "
-            "periodicity %s, first reading %s",
+            "APS: hourly response for %s: top-level fields %s, %d readings, "
+            "sample reading %s",
             day,
-            sorted(response),
-            len(series) if isinstance(series, list) else 0,
-            _get(response, "periodicity"),
-            first,
+            {k: v for k, v in response.items() if k != "series"},
+            len(series),
+            sample,
         )

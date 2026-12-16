@@ -435,6 +435,34 @@ class APSUsageAPI:
 
         _LOGGER.debug("APS: Fetching daily usage SA=%s SP=%s", self._sa_id, self._sp_id)
         data = await self._get_usage_json(url, "usage")
+        if _LOGGER.isEnabledFor(logging.DEBUG) and isinstance(data, dict):
+            series = data.get("series") or []
+            sample = next(
+                (
+                    item
+                    for item in reversed(series)
+                    if isinstance(item, dict) and item.get("totalUsage")
+                ),
+                None,
+            )
+            charged = sorted(
+                str(item.get("date"))
+                for item in series
+                if isinstance(item, dict)
+                and any(
+                    value not in (None, "")
+                    for key, value in item.items()
+                    if key.lower().endswith("chargeamt")
+                )
+            )
+            _LOGGER.debug(
+                "APS: daily response: top-level fields %s, %d days, sample day %s, "
+                "days with a charge amount: %s",
+                {k: v for k, v in data.items() if k != "series"},
+                len(series),
+                sample,
+                charged or "none",
+            )
 
         return APSUsageData(
             series=data.get("series", []),
