@@ -23,13 +23,25 @@ A custom Home Assistant integration for **Arizona Public Service (APS)** custome
 | Bill Due Date | `sensor.aps_bill_due_date` | date | Next payment due date |
 | Last Payment | `sensor.aps_last_payment` | USD | Most recent payment amount |
 
-All sensors update **every hour**. Energy sensors (kWh) are compatible with the [HA Energy Dashboard](https://www.home-assistant.io/docs/energy/).
+All sensors update **every hour**.
+
+### Hourly statistics (Energy Dashboard)
+
+The integration also imports APS's **hourly** meter readings straight into Home Assistant's long-term statistics, stamped with the hour the energy was used. These are the sources to use in the [Energy Dashboard](#energy-dashboard):
+
+| Statistic | ID | What it holds |
+|-----------|----|---------------|
+| APS Energy Consumption | `aps_usage:<account>_consumption` | All usage |
+| APS On-Peak Consumption | `aps_usage:<account>_on_peak` | Usage billed at the on-peak rate |
+| APS Off-Peak Consumption | `aps_usage:<account>_off_peak` | Usage billed at the off-peak rate |
+
+Statistics are not entities: they don't appear in **Developer Tools → States**, only in the Energy Dashboard pickers and **Developer Tools → Statistics**.
 
 ---
 
 ## Requirements
 
-- Home Assistant **2023.1** or newer
+- Home Assistant **2024.1** or newer
 - An active **APS.com account** (aps.com login credentials)
 - Nothing extra to install: the `cryptography` package it uses ships with Home Assistant
 
@@ -75,7 +87,8 @@ An existing HACS install moves to the Marketplace by itself when you upgrade to 
            ├── config_flow.py
            ├── const.py
            ├── manifest.json
-           └── sensor.py
+           ├── sensor.py
+           └── statistics.py
    ```
 3. **Restart Home Assistant.**
 4. Follow [Configuration](#configuration) below.
@@ -83,7 +96,7 @@ An existing HACS install moves to the Marketplace by itself when you upgrade to 
 > **Tip:** If you have SSH or terminal access to your HA host, you can install with two commands:
 > ```bash
 > mkdir -p /config/custom_components/aps_usage
-> for f in __init__.py api.py config_flow.py const.py manifest.json sensor.py; do
+> for f in __init__.py api.py config_flow.py const.py manifest.json sensor.py statistics.py; do
 >   curl -sL "https://raw.githubusercontent.com/anuroopranghat/aps-csv-ha/main/custom_components/aps_usage/$f" \
 >     -o "/config/custom_components/aps_usage/$f"
 > done
@@ -107,12 +120,19 @@ The integration will authenticate, auto-detect your active service agreement, an
 
 ## Energy Dashboard
 
-The energy kWh sensors are compatible with Home Assistant's built-in Energy Dashboard.
+Use the [hourly statistics](#hourly-statistics-energy-dashboard), not the sensors. APS publishes usage about a day late, so a sensor would put a whole day's usage into the hour Home Assistant happened to poll it. The statistics put each hour's usage in the hour it was used, about a day after the fact.
 
-To add them:
 1. Go to **Settings → Dashboards → Energy**.
 2. Under **Electricity grid → Grid consumption**, click **Add consumption**.
-3. Select `sensor.aps_current_billing_cycle_kwh` for billing-cycle tracking, or `sensor.aps_yesterday_kwh` for daily tracking.
+3. Pick one of these setups, **not both** (that would count your usage twice):
+   - **Time-of-use costs:** add **APS On-Peak Consumption** with your plan's on-peak price per kWh, then add **APS Off-Peak Consumption** with its off-peak price. Choose **Use a static price** for each.
+   - **Usage only:** add **APS Energy Consumption**.
+
+The costs this gives cover the per-kWh energy charges only. Fixed monthly charges, taxes, fees and any demand charge on your plan are not included, so the dashboard total will be lower than your bill.
+
+**History and timing:** the first time, the integration imports the last 30 days, one request per day, in the background. After that it imports each day once APS has published readings for all 24 hours, normally the next day. A day that stays incomplete for 3 days (for example after a meter outage) is imported with the readings there are. Times are Arizona time.
+
+If you had added an APS sensor to the Energy Dashboard before, remove it there, or its usage is counted as well.
 
 ---
 
@@ -184,7 +204,7 @@ entities:
 
 ## Update Frequency
 
-The integration polls APS **once per hour**. APS updates usage data daily (not real-time), so energy readings reflect usage through the **previous day**. Balance and billing data reflects your current APS.com account balance at the time of the last poll.
+The integration polls APS **once per hour**. APS updates usage data daily (not real-time), so energy readings reflect usage through the **previous day**. Hourly statistics are filled in for each day once APS has published all of its hours. Balance and billing data reflects your current APS.com account balance at the time of the last poll.
 
 ---
 
@@ -215,6 +235,9 @@ logger:
 ```
 Then check **Settings → System → Logs** and filter for `aps_usage`.
 
+### Hourly statistics missing
+Hourly statistics appear a day or so after setup, once APS has published a complete day. If they don't, enable debug logging as above. The log then shows one line starting `APS: hourly response for`, with the shape of what APS returned, plus any `Hourly statistics import failed` error. Please include both in an issue, with account numbers and addresses removed.
+
 ---
 
 ## How It Works
@@ -237,6 +260,13 @@ This integration was reverse-engineered from the APS website (`aps.com`) and the
 - The **active service agreement** is identified from `getSASPListByAccountID` as the entry with an empty `sAEndDate` field.
 
 - The response contains a `series` array (one entry per day) with `totalUsage`, `onPeakUsage`, `offPeakUsage`, temperature, and charge amounts, plus `billCycleDates` marking billing cycle boundaries.
+
+### Hourly Usage
+- The dashboard's hourly view uses a sibling endpoint, with the same parameters except a single `date` in place of `startDate`/`endDate`:
+  ```
+  GET https://mobi.aps.com/ccb-billing/v1/gethourlyusagecharges
+  ```
+- Its `series` has one entry per reading, labelled with `readTime` (e.g. `01:00 AM`), with `totalUsage`, `onPeakUsage` and `offPeakUsage`; `periodicity` gives the minutes per reading. Readings are summed into clock hours and written with `async_add_external_statistics`, the same way Home Assistant's Opower integration imports utility usage.
 
 ### Financial Data
 - Extracted directly from the `GetAllUserDetails` response — `getAccountFinancialDetails` contains `currentBalance`, `dueDt`, `lastPayAmt`, `lastPayDt`, and `newCharges`. No additional API call is needed.

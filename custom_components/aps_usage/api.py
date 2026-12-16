@@ -46,6 +46,10 @@ USER_DETAILS_URL = f"{SITECORE_BASE}/api/sitecore/sitecorereactapi/GetAllUserDet
 # mobi.aps.com — daily usage charges (GET with query params, discovered from Dashboard.js)
 DAILY_USAGE_URL = "https://mobi.aps.com/ccb-billing/v1/getdailyusagecharges"
 
+# mobi.aps.com — interval (hourly) usage for one day. Same auth and parameters as
+# the daily endpoint, but takes a single `date` instead of a start/end range.
+HOURLY_USAGE_URL = "https://mobi.aps.com/ccb-billing/v1/gethourlyusagecharges"
+
 # CSS_USER constant from Accounts/Dashboard.js bundle
 CSS_USER = "APSCOM"
 
@@ -430,7 +434,52 @@ class APSUsageAPI:
         url = f"{DAILY_USAGE_URL}?{urllib.parse.urlencode(params)}"
 
         _LOGGER.debug("APS: Fetching daily usage SA=%s SP=%s", self._sa_id, self._sp_id)
+        data = await self._get_usage_json(url, "usage")
 
+        return APSUsageData(
+            series=data.get("series", []),
+            bill_cycle_dates=data.get("billCycleDates", []),
+            account_id=self._account_id or "",
+            sa_id=self._sa_id,
+            sp_id=self._sp_id,
+            premise_id=self._premise_id or "",
+            premise_address=self._premise_address or "",
+        )
+
+    async def get_hourly_usage(self, day: date) -> dict[str, Any]:
+        """Fetch interval usage for one day (Arizona time) from gethourlyusagecharges.
+
+        Returns the raw JSON body. Its `series` holds one item per reading, labelled
+        with `readTime` (e.g. "01:00 AM") and carrying `totalUsage`, `onPeakUsage`
+        and `offPeakUsage` in kWh; `periodicity` gives the minutes per reading.
+        """
+        await self._ensure_authenticated()
+
+        if not self._sa_id or not self._sp_id:
+            raise APSAuthError(
+                "No active service agreement found. "
+                "Cannot fetch usage data without a valid SA/SP."
+            )
+
+        params = {
+            "action": "read",
+            "accountNumber": self._account_id or "",
+            "userName": self._username,
+            "emailAddress": self._email or "",
+            "sAID": self._sa_id,
+            "spId": self._sp_id,
+            "date": day.isoformat(),
+            "cSSUser": CSS_USER,
+        }
+        url = f"{HOURLY_USAGE_URL}?{urllib.parse.urlencode(params)}"
+        _LOGGER.debug("APS: Fetching hourly usage for %s", day)
+        data = await self._get_usage_json(url, "hourly usage")
+        if not isinstance(data, dict):
+            raise APSApiError(f"Hourly usage API returned {type(data).__name__}")
+        return data
+
+    async def _get_usage_json(self, url: str, what: str) -> Any:
+        """GET a mobi.aps.com billing endpoint, re-authenticating once on 401."""
         headers = {
             "Accept": "application/json, text/plain, */*",
             "Authorization": f"Bearer {self._b2c_access_token}",
@@ -443,31 +492,21 @@ class APSUsageAPI:
         try:
             async with self._session.get(url, headers=headers) as resp:
                 if resp.status == 401:
-                    _LOGGER.warning("APS: 401 on usage GET — re-authenticating.")
+                    _LOGGER.warning("APS: 401 on %s GET — re-authenticating.", what)
                     await self.authenticate()
                     headers["Authorization"] = f"Bearer {self._b2c_access_token}"
                     async with self._session.get(url, headers=headers) as retry:
                         retry.raise_for_status()
-                        data = await retry.json(content_type=None)
-                elif resp.status != 200:
+                        return await retry.json(content_type=None)
+                if resp.status != 200:
                     body = await resp.text()
                     raise APSApiError(
-                        f"Usage API returned HTTP {resp.status}: {body[:200]}"
+                        f"{what.capitalize()} API returned HTTP {resp.status}: "
+                        f"{body[:200]}"
                     )
-                else:
-                    data = await resp.json(content_type=None)
+                return await resp.json(content_type=None)
         except aiohttp.ClientError as err:
-            raise APSApiError(f"Connection error fetching usage: {err}") from err
-
-        return APSUsageData(
-            series=data.get("series", []),
-            bill_cycle_dates=data.get("billCycleDates", []),
-            account_id=self._account_id or "",
-            sa_id=self._sa_id,
-            sp_id=self._sp_id,
-            premise_id=self._premise_id or "",
-            premise_address=self._premise_address or "",
-        )
+            raise APSApiError(f"Connection error fetching {what}: {err}") from err
 
     async def get_financial_data(self) -> dict[str, Any]:
         """Return financial data extracted from GetAllUserDetails.

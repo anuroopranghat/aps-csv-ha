@@ -14,6 +14,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import APSAuthError, APSUsageAPI, APSUsageData
 from .const import DAYS_OF_HISTORY, DOMAIN, UPDATE_INTERVAL_SECONDS
+from .statistics import APSStatistics
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[Platform] = [Platform.SENSOR]
@@ -24,7 +25,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     session = async_get_clientsession(hass)
     api = APSUsageAPI(session, entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD])
 
-    coordinator = APSDataCoordinator(hass, api)
+    coordinator = APSDataCoordinator(hass, entry, api)
     await coordinator.async_config_entry_first_refresh()
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
@@ -43,8 +44,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 class APSDataCoordinator(DataUpdateCoordinator):
     """Coordinator fetching both usage and financial data on a schedule."""
 
-    def __init__(self, hass: HomeAssistant, api: APSUsageAPI) -> None:
+    def __init__(
+        self, hass: HomeAssistant, entry: ConfigEntry, api: APSUsageAPI
+    ) -> None:
         self.api = api
+        self._entry = entry
+        self.statistics = APSStatistics(hass, api)
         super().__init__(
             hass,
             _LOGGER,
@@ -60,10 +65,19 @@ class APSDataCoordinator(DataUpdateCoordinator):
             # Attach rate plan from usage data
             if usage.series:
                 financial["rate_plan"] = usage.series[-1].get("effRateSchedule")
-            return {"usage": usage, "financial": financial}
         except APSAuthError as err:
             raise UpdateFailed(f"APS authentication error: {err}") from err
         except aiohttp.ClientError as err:
             raise UpdateFailed(f"APS connection error: {err}") from err
         except Exception as err:
             raise UpdateFailed(f"APS unexpected error: {err}") from err
+
+        # Import finished days' hourly readings for the Energy dashboard. This runs
+        # in the background (a first import fetches a month, one day at a time),
+        # so the sensors update straight away.
+        self._entry.async_create_background_task(
+            self.hass,
+            self.statistics.async_update(usage),
+            f"{DOMAIN} hourly statistics import",
+        )
+        return {"usage": usage, "financial": financial}
