@@ -110,7 +110,7 @@ def test_24_hour_labels_and_field_case():
 
 
 def test_real_aps_response_with_super_off_peak():
-    """A response shaped like APS's for a Saver Choice Plus (RTOUE47) weekday.
+    """A response shaped like APS's for a Time-of-Use 4pm-7pm (RTOUE47) weekday.
 
     Labels mark the start of each hour, values are strings, a period's field is
     blank outside it, and 10 AM-3 PM is billed as super off-peak.

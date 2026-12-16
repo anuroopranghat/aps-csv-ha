@@ -18,5 +18,22 @@
     "abort": {
       "already_configured": "This APS account is already configured."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Electricity cost rates",
+        "description": "Prices for the APS Electricity Cost statistic. The defaults are APS's Time-of-Use 4pm-7pm Weekdays (RTOUE47) energy charges and basic service charge; adjustors and taxes are not included. Saving reprices all imported usage.",
+        "data": {
+          "summer_on_peak_rate": "Summer on-peak price ($/kWh, May-Oct)",
+          "summer_off_peak_rate": "Summer off-peak price ($/kWh, May-Oct)",
+          "winter_on_peak_rate": "Winter on-peak price ($/kWh, Nov-Apr)",
+          "winter_off_peak_rate": "Winter off-peak price ($/kWh, Nov-Apr)",
+          "winter_super_off_peak_rate": "Winter super off-peak price ($/kWh, Nov-Apr)",
+          "per_kwh_adjustment": "Adjustors added to every kWh ($/kWh)",
+          "daily_charge": "Fixed charge per day ($)"
+        }
+      }
+    }
   }
 }

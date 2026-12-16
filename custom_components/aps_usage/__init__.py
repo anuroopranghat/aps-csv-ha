@@ -14,6 +14,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import APSAuthError, APSUsageAPI, APSUsageData
 from .const import DAYS_OF_HISTORY, DOMAIN, UPDATE_INTERVAL_SECONDS
+from .cost import rates_from_options
 from .statistics import APSStatistics
 
 _LOGGER = logging.getLogger(__name__)
@@ -30,7 +31,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
+
+
+async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Price the whole cost history again at the new rates."""
+    coordinator: APSDataCoordinator = hass.data[DOMAIN][entry.entry_id]
+    usage = (coordinator.data or {}).get("usage")
+    if usage is not None:
+        entry.async_create_background_task(
+            hass,
+            coordinator.statistics.async_reprice(usage.account_id),
+            f"{DOMAIN} cost repricing",
+        )
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -49,7 +63,9 @@ class APSDataCoordinator(DataUpdateCoordinator):
     ) -> None:
         self.api = api
         self._entry = entry
-        self.statistics = APSStatistics(hass, api)
+        self.statistics = APSStatistics(
+            hass, api, lambda: rates_from_options(entry.options)
+        )
         super().__init__(
             hass,
             _LOGGER,

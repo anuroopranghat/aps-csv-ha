@@ -34,7 +34,8 @@ The integration also imports APS's **hourly** meter readings straight into Home 
 | APS Energy Consumption | `aps_usage:<account>_consumption` | All usage |
 | APS On-Peak Consumption | `aps_usage:<account>_on_peak` | Usage billed at the on-peak rate |
 | APS Off-Peak Consumption | `aps_usage:<account>_off_peak` | Usage billed at the off-peak rate |
-| APS Super Off-Peak Consumption | `aps_usage:<account>_super_off_peak` | Usage billed at the super off-peak rate (plans with one, such as Saver Choice Plus: 10 AM–3 PM on winter weekdays) |
+| APS Super Off-Peak Consumption | `aps_usage:<account>_super_off_peak` | Usage billed at the super off-peak rate (plans with one, such as Time-of-Use 4pm-7pm Weekdays, RTOUE47: 10 AM–3 PM on winter weekdays) |
+| APS Electricity Cost | `aps_usage:<account>_cost` | Each hour's cost in dollars, worked out from the time-of-use statistics and your rates (see [Electricity cost](#electricity-cost)) |
 
 Statistics are not entities: they don't appear in **Developer Tools → States**, only in the Energy Dashboard pickers and **Developer Tools → Statistics**.
 
@@ -134,6 +135,25 @@ The costs this gives cover the per-kWh energy charges only. Fixed monthly charge
 **History and timing:** the first time, the integration imports the last 30 days, one request per day, in the background. After that it imports each day once APS has published readings for all 24 hours, normally the next day. A day that stays incomplete for 3 days (for example after a meter outage) is imported with the readings there are. Times are Arizona time.
 
 If you had added an APS sensor to the Energy Dashboard before, remove it there, or its usage is counted as well.
+
+### Electricity cost
+
+APS's usage data has kWh only, no dollar amounts, so the **APS Electricity Cost** statistic is calculated: each hour's on-peak, off-peak and super off-peak kWh times that period's price for the season (summer May–October, winter November–April), plus 1/24 of the fixed daily charge. The total is a running sum, like the usage statistics.
+
+The rates are set under **Settings → Devices & Services → APS Usage → Configure**. They start at APS's published prices for **Time-of-Use 4pm-7pm Weekdays (RTOUE47)**:
+
+| Setting | Default |
+|---------|---------|
+| Summer on-peak / off-peak | $0.34396 / $0.12345 per kWh |
+| Winter on-peak / off-peak / super off-peak | $0.32543 / $0.12351 / $0.03495 per kWh |
+| Adjustors added to every kWh | $0 |
+| Fixed charge per day (basic service charge) | $0.458 |
+
+If you are on a different plan, enter its prices. Saving new rates prices all of the imported usage again; nothing is fetched from APS for that.
+
+The result leaves out APS's adjustors (PSA, TCA, REAC, LFCR and others) unless you enter them as a per-kWh adjustment, and it leaves out taxes and fees, so it comes out a little under the bill. Holidays that APS bills as off-peak are already counted as off-peak, because the split into periods comes from APS.
+
+To chart it, add a **Statistics graph** card with the **APS Electricity Cost** statistic and the **Change** stat type, with a period of hour, day or month.
 
 ---
 

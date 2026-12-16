@@ -5,13 +5,14 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
+import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.aps_usage.api import APS_TZ, APSUsageData
-from custom_components.aps_usage.const import DOMAIN
+from custom_components.aps_usage.const import DEFAULT_RATES, DOMAIN
 
 from .test_statistics import ACCOUNT, TOTAL, _day_response, _rows
 
@@ -52,5 +53,23 @@ async def test_setup_imports_statistics(
     assert hass.states.get("sensor.aps_yesterday_kwh") is not None
     rows = await _rows(hass, TOTAL)
     assert len(rows) == 48
+    cost = await _rows(hass, f"aps_usage:{ACCOUNT}_cost")
+    assert len(cost) == 48
+    old_total = cost[-1]["sum"]
+
+    # Changing a rate in Configure prices the history again.
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    assert flow["type"] == "form"
+    rates = dict(DEFAULT_RATES)
+    rates["daily_charge"] = DEFAULT_RATES["daily_charge"] + 1
+    result = await hass.config_entries.options.async_configure(
+        flow["flow_id"], user_input=rates
+    )
+    assert result["type"] == "create_entry"
+    assert entry.options["daily_charge"] == pytest.approx(rates["daily_charge"])
+    await hass.async_block_till_done(wait_background_tasks=True)
+    cost = await _rows(hass, f"aps_usage:{ACCOUNT}_cost")
+    assert len(cost) == 48
+    assert cost[-1]["sum"] == pytest.approx(old_total + 2, abs=1e-3)
 
     assert await hass.config_entries.async_unload(entry.entry_id)
