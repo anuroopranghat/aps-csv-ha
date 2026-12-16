@@ -445,11 +445,23 @@ class APSUsageAPI:
                 ),
                 None,
             )
+            charged = sorted(
+                str(item.get("date"))
+                for item in series
+                if isinstance(item, dict)
+                and any(
+                    value not in (None, "")
+                    for key, value in item.items()
+                    if key.lower().endswith("chargeamt")
+                )
+            )
             _LOGGER.debug(
-                "APS: daily response: top-level fields %s, %d days, sample day %s",
+                "APS: daily response: top-level fields %s, %d days, sample day %s, "
+                "days with a charge amount: %s",
                 {k: v for k, v in data.items() if k != "series"},
                 len(series),
                 sample,
+                charged or "none",
             )
 
         return APSUsageData(
