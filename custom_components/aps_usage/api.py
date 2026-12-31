@@ -91,6 +91,28 @@ class APSUsageData:
         self.premise_id = premise_id
         self.premise_address = premise_address
 
+    def latest_complete(self, *keys: str) -> tuple[str | None, float | None]:
+        """Return (date, kWh) for ``keys`` on the newest complete day.
+
+        The newest complete day is the newest one before today (the last entry of
+        the series, usually empty) with a posted total. APS leaves a time-of-use
+        bucket such as ``onPeakUsage`` blank on days with none of that usage
+        (weekends and holidays have no on-peak hours), so a blank bucket on a
+        posted day is 0 kWh rather than a reason to report an older day.
+        """
+        for item in reversed(self.series[:-1]):
+            if not (item.get("totalUsage") or item.get("totalDailyUsage")):
+                continue
+            for key in keys:
+                val = item.get(key)
+                if val:
+                    try:
+                        return item.get("date"), float(val)
+                    except (ValueError, TypeError):
+                        pass
+            return item.get("date"), 0.0
+        return None, None
+
     @property
     def yesterday_kwh(self) -> float | None:
         """Return yesterday's total kWh usage."""
@@ -384,12 +406,11 @@ class APSUsageAPI:
             await self.authenticate()
             return
         if self._token_expiry and datetime.now(timezone.utc) >= self._token_expiry:
-            _LOGGER.debug("APS: Token expired, refreshing.")
-            try:
-                await self._fetch_user_details()
-            except APSAuthError:
-                _LOGGER.warning("APS: Refresh failed, re-authenticating.")
-                await self.authenticate()
+            # The aps.com web session behind GetAllUserDetails is gone by the time
+            # the token expires, so a details-only refresh always failed and fell
+            # back to a full login. Log in directly instead.
+            _LOGGER.debug("APS: Token expired, logging in again.")
+            await self.authenticate()
 
     # ------------------------------------------------------------------
     # Data fetching
